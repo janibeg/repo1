@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>repo1 — environment check</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #0b1020;
+        --panel: #151b2e;
+        --line: #263049;
+        --text: #e8ecf7;
+        --muted: #98a3bf;
+        --accent: #6ea8fe;
+        --ok: #3ddc97;
+        --bad: #ff6b81;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 32px 20px;
+        font: 15px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+        color: var(--text);
+        background: radial-gradient(1100px 600px at 15% -10%, #1b2542 0%, var(--bg) 55%);
+      }
+      main {
+        width: 100%;
+        max-width: 720px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+      }
+      h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; }
+      p.sub { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+      .checks { display: grid; gap: 10px; margin-bottom: 22px; }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #101728;
+        font-size: 14px;
+      }
+      .dot {
+        flex: 0 0 auto;
+        width: 9px; height: 9px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .check[data-state="ok"] .dot { background: var(--ok); }
+      .check[data-state="bad"] .dot { background: var(--bad); }
+      .check .value { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .check[data-state="ok"] .value { color: var(--ok); }
+      .check[data-state="bad"] .value { color: var(--bad); }
+      button {
+        font: inherit;
+        font-weight: 600;
+        color: #06101f;
+        background: var(--accent);
+        border: 0;
+        border-radius: 9px;
+        padding: 10px 18px;
+        cursor: pointer;
+      }
+      button:hover { filter: brightness(1.08); }
+      button:disabled { opacity: 0.6; cursor: progress; }
+      pre {
+        margin: 16px 0 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #0b1120;
+        color: var(--muted);
+        font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+        min-height: 62px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>repo1</h1>
+      <p class="sub">Windows Cloud Agent environment check</p>
+
+      <div class="checks">
+        <div class="check" id="server-check" data-state="pending">
+          <span class="dot"></span>
+          <span>Server reachable (<code>/health</code>)</span>
+          <span class="value" id="server-value">checking…</span>
+        </div>
+        <div class="check" id="api-check" data-state="pending">
+          <span class="dot"></span>
+          <span>API round-trip (<code>POST /api/echo</code>)</span>
+          <span class="value" id="api-value">not run</span>
+        </div>
+      </div>
+
+      <button id="run" type="button">Run API round-trip</button>
+      <pre id="output">Click “Run API round-trip” to send a request to the server.</pre>
+    </main>
+
+    <script>
+      const serverCheck = document.getElementById('server-check');
+      const serverValue = document.getElementById('server-value');
+      const apiCheck = document.getElementById('api-check');
+      const apiValue = document.getElementById('api-value');
+      const output = document.getElementById('output');
+      const runButton = document.getElementById('run');
+
+      async function checkHealth() {
+        try {
+          const res = await fetch('/health');
+          const body = await res.json();
+          serverCheck.dataset.state = body.status === 'ok' ? 'ok' : 'bad';
+          serverValue.textContent = `${body.status} · up ${body.uptime}s`;
+        } catch (err) {
+          serverCheck.dataset.state = 'bad';
+          serverValue.textContent = 'unreachable';
+        }
+      }
+
+      runButton.addEventListener('click', async () => {
+        runButton.disabled = true;
+        apiValue.textContent = 'sending…';
+        try {
+          const res = await fetch('/api/echo', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ message: 'hello from the browser', sentAt: new Date().toISOString() }),
+          });
+          const body = await res.json();
+          apiCheck.dataset.state = res.ok ? 'ok' : 'bad';
+          apiValue.textContent = res.ok ? 'ok' : `HTTP ${res.status}`;
+          output.textContent = JSON.stringify(body, null, 2);
+        } catch (err) {
+          apiCheck.dataset.state = 'bad';
+          apiValue.textContent = 'failed';
+          output.textContent = String(err);
+        } finally {
+          runButton.disabled = false;
+        }
+      });
+
+      checkHealth();
+      setInterval(checkHealth, 5000);
+    </script>
+  </body>
+</html>
