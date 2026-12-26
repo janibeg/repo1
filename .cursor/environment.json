@@ -1,0 +1,5 @@
+{
+  "platform": "windows",
+  "install": "Set-Location 'C:\\agent\\repos\\repo1'; npm install",
+  "start": "Set-Location 'C:\\agent\\repos\\repo1'; node src/server.js"
+}
