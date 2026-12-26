@@ -1,0 +1,4 @@
+# токен Яндекс Умного дома; можно вместо файла задать YANDEX_IOT_TOKEN
+.yandex_token
+__pycache__/
+*.pyc
