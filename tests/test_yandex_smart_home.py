@@ -23,7 +23,6 @@ INFO = {
             "name": "Лампа",
             "aliases": ["Свет в гостиной"],
             "type": "devices.types.light",
-            "state": "online",
             "room": "room-1",
             "capabilities": [
                 {"type": "devices.capabilities.on_off",
@@ -38,7 +37,6 @@ INFO = {
             "name": "Датчик температуры",
             "aliases": [],
             "type": "devices.types.sensor",
-            "state": "offline",
             "room": "room-1",
             "capabilities": [],
             "properties": [
@@ -52,6 +50,9 @@ INFO = {
         {"id": "sc-2", "name": "Старый", "is_active": False},
     ],
 }
+
+
+DEVICE_STATE = {"lamp-id-1": "online", "sensor-1": "offline"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,7 +84,9 @@ class Handler(BaseHTTPRequestHandler):
             device_id = self.path.rsplit("/", 1)[-1]
             for device in INFO["devices"]:
                 if device["id"] == device_id:
-                    return self._send(200, {"status": "ok", "request_id": "r-dev", **device})
+                    return self._send(200, {"status": "ok", "request_id": "r-dev",
+                                            "state": DEVICE_STATE.get(device_id, "online"),
+                                            **device})
             return self._send(404, {"status": "error", "message": "Устройство не найдено"})
         return self._send(404, {"status": "error", "message": "not found"})
 

@@ -177,14 +177,6 @@ def find_entity(items: list[dict], query: str) -> dict | None:
     return None
 
 
-def resolve_device(client: Client, query: str) -> dict:
-    info = client.user_info()
-    device = find_entity(info.get("devices") or [], query)
-    if not device:
-        raise ApiError(f"устройство «{query}» не найдено. Список: yandex_smart_home.py devices")
-    return device
-
-
 def resolve_scenario(client: Client, query: str) -> dict:
     info = client.user_info()
     scenario = find_entity(info.get("scenarios") or [], query)
@@ -308,11 +300,15 @@ def format_state(capability: dict) -> str:
     if instance is None:
         return ""
     value = state.get("value")
+    if isinstance(value, dict):
+        value = "/".join(str(value.get(key)) for key in ("h", "s", "v"))
+    elif isinstance(value, float) and value.is_integer():
+        value = int(value)
     return f"{instance}={value}"
 
 
 def describe_device(device: dict) -> str:
-    parts = [describe_state(device.get("state"))]
+    parts = []
     for capability in device.get("capabilities") or []:
         rendered = format_state(capability)
         if rendered:
@@ -321,7 +317,7 @@ def describe_device(device: dict) -> str:
         rendered = format_state(prop)
         if rendered:
             parts.append(rendered)
-    return " ".join(part for part in parts if part)
+    return " ".join(parts)
 
 
 def describe_state(state: str | None) -> str:
@@ -332,13 +328,15 @@ def room_names(info: dict) -> dict:
     return {room.get("id"): room.get("name") for room in info.get("rooms") or []}
 
 
-def print_result(result: dict) -> None:
+def print_result(result: dict, names: dict | None = None) -> None:
     request_id = result.get("request_id")
     devices = result.get("devices") or []
     if not devices:
         print(f"Готово (request_id={request_id})")
         return
+    names = names or {}
     for device in devices:
+        label = names.get(device.get("id")) or device.get("id")
         for capability in device.get("capabilities") or []:
             state = capability.get("state") or {}
             outcome = state.get("action_result") or {}
@@ -346,7 +344,7 @@ def print_result(result: dict) -> None:
             details = state.get("instance", "?")
             if status != "DONE":
                 details += f" {outcome.get('error_code', '')}".rstrip()
-            print(f"{device.get('id')}: {capability.get('type')} {details} -> {status}")
+            print(f"{label}: {capability.get('type')} {details} -> {status}")
     print(f"request_id={request_id}")
 
 
@@ -370,11 +368,10 @@ def cmd_info(client: Client, args) -> None:
         print("\nУстройства:")
         for device in data.get("devices") or []:
             room = rooms.get(device.get("room")) or "—"
-            print(f"  [{describe_state(device.get('state')):7}] {room} / {device.get('name')}"
-                  f"  ({device.get('type')})  id={device.get('id')}")
-            detail = describe_device({**device, "state": None})
+            print(f"  {room} / {device.get('name')}  ({device.get('type')})  id={device.get('id')}")
+            detail = describe_device(device)
             if detail:
-                print(f"            {detail}")
+                print(f"      {detail}")
         print("\nСценарии:")
         for scenario in data.get("scenarios") or []:
             flag = "активен" if scenario.get("is_active") else "неактивен"
@@ -392,47 +389,76 @@ def cmd_devices(client: Client, args) -> None:
                     if args.room.lower() in (name or "").lower()}
         devices = [device for device in devices if device.get("room") in room_ids]
     if args.online:
-        devices = [device for device in devices if device.get("state") == "online"]
+        devices = [device for device in online_devices(client, devices) if device.get("state") == "online"]
 
     def render(items: list[dict]) -> None:
         for device in items:
             room = rooms.get(device.get("room")) or "—"
-            print(f"{describe_state(device.get('state')):7} {room:15} {device.get('name'):25} "
-                  f"{device.get('id')}")
+            prefix = f"{describe_state(device.get('state')):7} " if args.online else ""
+            print(f"{prefix}{room:15} {device.get('name'):25} {device.get('id')}")
 
     emit(devices, args.json, render)
 
 
+def online_devices(client: Client, devices: list[dict]) -> list[dict]:
+    """user/info has no online flag, so ask each device for its own state."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def fetch(device: dict) -> dict:
+        try:
+            state = client.device(device["id"]).get("state")
+        except ApiError:
+            state = None
+        return {**device, "state": state}
+
+    if not devices:
+        return []
+    with ThreadPoolExecutor(max_workers=min(8, len(devices))) as pool:
+        return list(pool.map(fetch, devices))
+
+
 def cmd_device(client: Client, args) -> None:
-    device = client.device(resolve_device(client, args.query)["id"])
+    info = client.user_info()
+    target = find_entity(info.get("devices") or [], args.query)
+    if not target:
+        raise ApiError(f"устройство «{args.query}» не найдено. Список: yandex_smart_home.py devices")
+    device = client.device(target["id"])
+    room = room_names(info).get(device.get("room"))
 
     def render(data: dict) -> None:
         print(f"{data.get('name')} ({data.get('type')}) — {describe_state(data.get('state'))}")
-        print(f"id: {data.get('id')}  комната: {data.get('room')}")
+        print(f"id: {data.get('id')}  комната: {room or '—'}")
         print("\nУмения:")
         for capability in data.get("capabilities") or []:
-            state = capability.get("state") or {}
-            print(f"  {capability.get('type')}: {state.get('instance')}={state.get('value')}")
+            rendered = format_state(capability)
+            if rendered:
+                print(f"  {capability.get('type')}: {rendered}")
         print("\nСвойства:")
         for prop in data.get("properties") or []:
-            state = prop.get("state") or {}
-            print(f"  {prop.get('type')}: {state.get('instance')}={state.get('value')}")
+            rendered = format_state(prop)
+            if rendered:
+                print(f"  {prop.get('type')}: {rendered}")
 
     emit(device, args.json, render)
 
 
 def cmd_actions(client: Client, args) -> None:
-    device = resolve_device(client, args.query)
+    info = client.user_info()
+    device = find_entity(info.get("devices") or [], args.query)
+    if not device:
+        raise ApiError(f"устройство «{args.query}» не найдено. Список: yandex_smart_home.py devices")
     actions = build_actions(args.actions)
     result = client.device_actions([{"id": device["id"], "actions": actions}])
-    emit(result, args.json, print_result)
+    emit(result, args.json, lambda data: print_result(data, {device["id"]: device.get("name")}))
 
 
 def cmd_group(client: Client, args) -> None:
     group = resolve_group(client, args.query)
     actions = build_actions(args.actions)
     result = client.group_actions(group["id"], actions)
-    emit(result, args.json, print_result)
+    info = client.user_info()
+    names = {device.get("id"): device.get("name") for device in info.get("devices") or []}
+    emit(result, args.json, lambda data: print_result(data, names))
 
 
 def cmd_scenario(client: Client, args) -> None:
