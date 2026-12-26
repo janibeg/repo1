@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой умный дом</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1 id="household">Мой дом</h1>
+        <p class="muted" id="summary">загрузка…</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="ghost" id="refresh" title="Обновить состояние">
+        <span class="spin-target">⟳</span> Обновить
+      </button>
+    </div>
+  </header>
+
+  <section class="scenarios" id="scenarios" aria-label="Сценарии"></section>
+
+  <section class="scripts-panel" aria-label="Мои правила">
+    <div class="panel-head">
+      <h2 class="room-title">Мои правила</h2>
+      <span class="muted" id="rules-count"></span>
+      <button type="button" class="ghost small" id="rule-new">+ Правило</button>
+    </div>
+    <div class="rules" id="rules"></div>
+  </section>
+
+  <section class="scripts-panel" aria-label="Скрипты и сценарии">
+    <div class="panel-head">
+      <h2 class="room-title">Скрипты</h2>
+      <span class="muted" id="scripts-count"></span>
+    </div>
+    <div class="scripts" id="scripts"></div>
+  </section>
+
+  <dialog class="scenario-dialog" id="rule-dialog">
+    <form method="dialog" class="dialog-head">
+      <div>
+        <h3 id="rule-title">Правило</h3>
+        <p class="muted">Срабатывает при выполнении условия и запускает действия</p>
+      </div>
+      <button type="submit" class="ghost small" aria-label="Закрыть">×</button>
+    </form>
+    <div class="dialog-body">
+      <label class="field">
+        <span>Название</span>
+        <input id="rule-name" type="text" maxlength="80">
+      </label>
+
+      <label class="field">
+        <span>Состояние</span>
+        <select id="rule-enabled">
+          <option value="true">Включено — движок проверяет условие</option>
+          <option value="false">Выключено — только сохранение</option>
+        </select>
+      </label>
+
+      <div class="field">
+        <span>Тип условия</span>
+        <div class="segmented" id="rule-type">
+          <button type="button" class="seg" data-type="sensor">Датчик</button>
+          <button type="button" class="seg" data-type="schedule">Расписание</button>
+        </div>
+      </div>
+
+      <div class="rule-sensor" id="rule-sensor-fields">
+        <label class="field">
+          <span>Устройство с датчиком</span>
+          <select id="rule-device"></select>
+        </label>
+        <label class="field">
+          <span>Показатель</span>
+          <select id="rule-instance"></select>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Сравнение</span>
+            <select id="rule-op">
+              <option value="&gt;">больше</option>
+              <option value="&gt;=">больше или равно</option>
+              <option value="&lt;">меньше</option>
+              <option value="&lt;=">меньше или равно</option>
+              <option value="==">равно</option>
+              <option value="!=">не равно</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Порог</span>
+            <input id="rule-value" type="number" step="0.1">
+          </label>
+        </div>
+      </div>
+
+      <div class="rule-schedule" id="rule-schedule-fields" hidden>
+        <div class="field-row">
+          <label class="field">
+            <span>Время</span>
+            <input id="rule-time" type="time">
+          </label>
+          <label class="field">
+            <span>Часовой пояс</span>
+            <input id="rule-tz" type="text" placeholder="Europe/Moscow">
+          </label>
+        </div>
+        <div class="field">
+          <span>Дни недели</span>
+          <div class="segmented" id="rule-days"></div>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>Пауза между срабатываниями, минут</span>
+        <input id="rule-cooldown" type="number" min="0" step="1">
+      </label>
+
+      <div class="field">
+        <span>Действия</span>
+        <div class="rule-actions" id="rule-actions"></div>
+        <div class="action-builder">
+          <select id="action-device"></select>
+          <select id="action-instance"></select>
+          <input id="action-value" type="text" placeholder="значение">
+          <button type="button" class="ghost small" id="action-add">Добавить</button>
+        </div>
+      </div>
+
+      <div class="rule-test" id="rule-test"></div>
+      <div class="curl-panel" id="rule-curl-panel" hidden>
+        <div class="curl-head">
+          <span>Что отправится в API</span>
+          <button type="button" class="ghost small" id="rule-curl-copy">Копировать</button>
+        </div>
+        <pre class="curl-code" id="rule-curl-code"></pre>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="primary" id="rule-save">Сохранить</button>
+      <button type="button" class="ghost" id="rule-delete">Удалить</button>
+      <span class="muted" id="rule-hint"></span>
+    </div>
+  </dialog>
+
+  <dialog class="scenario-dialog" id="scenario-dialog">
+    <form method="dialog" class="dialog-head">
+      <div>
+        <h3 id="dialog-title">Сценарий</h3>
+        <p class="muted" id="dialog-status"></p>
+      </div>
+      <button type="submit" class="ghost small" aria-label="Закрыть">×</button>
+    </form>
+    <div class="dialog-body">
+      <section class="dialog-section">
+        <h4>Условия запуска</h4>
+        <ul class="rule-list" id="dialog-triggers"></ul>
+      </section>
+      <section class="dialog-section">
+        <h4>Действия</h4>
+        <ul class="rule-list" id="dialog-steps"></ul>
+      </section>
+      <section class="dialog-section" id="dialog-notify-section">
+        <h4>Уведомления</h4>
+        <ul class="rule-list" id="dialog-notify"></ul>
+      </section>
+      <div class="curl-panel" id="dialog-curl-panel" hidden>
+        <div class="curl-head">
+          <span>Запрос curl</span>
+          <button type="button" class="ghost small" id="dialog-curl-copy">Копировать</button>
+        </div>
+        <pre class="curl-code" id="dialog-curl-code"></pre>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="primary" id="dialog-run">Запустить</button>
+      <span class="muted" id="dialog-hint"></span>
+    </div>
+  </dialog>
+
+  <main id="rooms" class="rooms">
+    <div class="skeleton-grid" id="skeleton" aria-hidden="true"></div>
+  </main>
+
+  <section class="console" aria-label="Строка команд">
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    <div class="console-log" id="log"></div>
+    <div class="curl-panel" id="curl-panel" hidden>
+      <div class="curl-head">
+        <span id="curl-title">Запрос curl</span>
+        <div class="curl-actions">
+          <button type="button" class="ghost small" id="curl-copy">Копировать</button>
+          <button type="button" class="ghost small" id="curl-close" aria-label="Закрыть">×</button>
+        </div>
+      </div>
+      <pre class="curl-code" id="curl-code"></pre>
+    </div>
+    <form class="console-form" id="command-form" autocomplete="off">
+      <span class="prompt">›</span>
+      <input id="command" name="command" type="text" spellcheck="false"
+             placeholder="команда: включи свет в спальне">
+      <button type="submit" class="primary">Выполнить</button>
+    </form>
+    <div class="hints" id="hints"></div>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

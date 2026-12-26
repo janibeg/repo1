@@ -2,3 +2,6 @@
 .yandex_token
 __pycache__/
 *.pyc
+
+# локальные правила дашборда — создаются в интерфейсе, не для коммита
+dashboard/rules.json
