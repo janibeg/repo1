@@ -218,7 +218,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(204, b"", "image/x-icon")
             return self._send(404, {"error": "not found"})
         except api.ApiError as error:
-            return self._send(502, {"error": str(error)})
+            return self._send(self._error_code(error), self._error_body(error))
+
+    def _error_code(self, error: "api.ApiError") -> int:
+        # Cloudflare (and most proxies) replace origin 5xx pages with their own,
+        # which hides the real message, so client-side API errors stay 4xx.
+        if error.status and 400 <= error.status < 500:
+            return error.status
+        if error.status is None:
+            return 400
+        return 502
+
+    def _error_body(self, error: "api.ApiError") -> dict:
+        body = {"error": str(error)}
+        if error.status:
+            body["api_status"] = error.status
+        if error.request_id:
+            body["request_id"] = error.request_id
+        return body
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -247,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._run_rule(body)
             return self._send(404, {"error": "not found"})
         except api.ApiError as error:
-            return self._send(400 if error.status is None else 502, {"error": str(error)})
+            return self._send(self._error_code(error), self._error_body(error))
 
     def _rules_payload(self) -> dict:
         with rules.LOCK:

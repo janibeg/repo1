@@ -77,7 +77,13 @@ const INSTANCE_TITLES = {
   humidity: "Влажность",
 };
 
-const COLOR_SCENES = ["candle", "night", "movie", "party", "reading", "rest", "romance", "ocean", "neon", "alice"];
+const SCENE_TITLES = {
+  candle: "Свеча", night: "Ночь", movie: "Кино", party: "Вечеринка",
+  reading: "Чтение", rest: "Отдых", romance: "Романтика", ocean: "Океан",
+  neon: "Неон", alice: "Алиса", lava_lamp: "Лава лампа", inactive: "Неактивный",
+  alarm: "Тревога", dinner: "Ужин", fantasy: "Фантазия", garland: "Гирлянда",
+  jungle: "Джунгли", siren: "Сирена",
+};
 
 const DAYS = {
   monday: "Пн", tuesday: "Вт", wednesday: "Ср", thursday: "Чт",
@@ -681,9 +687,13 @@ function renderColor(device, cap) {
     const label = el("div", "control-label");
     label.append(el("span", null, "Сцены"));
     const row = el("div", "segmented");
-    COLOR_SCENES.forEach((scene) => {
-      const button = el("button", "seg", scene);
-      button.onclick = () => sendActions(device, [{ instance: "scene", value: scene }]);
+    const scenes = (params.color_scene.scenes || []).filter((scene) => scene && scene.id);
+    const current = stateOf(cap).value;
+    scenes.forEach((scene) => {
+      const button = el("button", "seg" + (scene.id === current ? " active" : ""),
+        scene.name || SCENE_TITLES[scene.id] || scene.id);
+      button.title = scene.id;
+      button.onclick = () => sendActions(device, [{ instance: "scene", value: scene.id }]);
       row.append(button);
     });
     wrap.append(label, row);
