@@ -193,7 +193,10 @@
     <div class="console-log" id="log"></div>
     <div class="curl-panel" id="curl-panel" hidden>
       <div class="curl-head">
-        <span id="curl-title">Запрос curl</span>
+        <button type="button" class="curl-toggle" id="curl-toggle" aria-expanded="true">
+          <span class="chevron">▾</span>
+          <span id="curl-title">Запрос curl</span>
+        </button>
         <div class="curl-actions">
           <button type="button" class="ghost small" id="curl-copy">Копировать</button>
           <button type="button" class="ghost small" id="curl-close" aria-label="Закрыть">×</button>

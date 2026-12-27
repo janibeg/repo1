@@ -885,6 +885,12 @@ document.getElementById("curl-close").addEventListener("click", () => {
   document.getElementById("curl-panel").hidden = true;
 });
 
+document.getElementById("curl-toggle").addEventListener("click", () => {
+  const panel = document.getElementById("curl-panel");
+  const collapsed = panel.classList.toggle("collapsed");
+  document.getElementById("curl-toggle").setAttribute("aria-expanded", String(!collapsed));
+});
+
 const USEFUL_PROPERTIES = new Set([
   "temperature", "humidity", "battery_level", "pressure", "illumination",
   "co2_level", "pm1_density", "pm2.5_density", "pm10_density", "tvoc",
