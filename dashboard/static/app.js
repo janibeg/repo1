@@ -391,11 +391,54 @@ function renderRules() {
 async function loadState({ silent = false } = {}) {
   if (!silent) document.getElementById("summary").textContent = "загрузка…";
   const response = await fetch("/api/state");
+  if (response.status === 401) {
+    document.body.classList.remove("loading");
+    showAuthGate();
+    return;
+  }
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "не удалось получить состояние");
   state = await response.json();
   document.body.classList.remove("loading");
+  document.getElementById("auth-gate")?.remove();
   render();
   if (localRules.length) renderRules();
+}
+
+function showAuthGate() {
+  if (document.getElementById("auth-gate")) return;
+  const gate = el("div", "auth-gate");
+  gate.id = "auth-gate";
+  const card = el("form", "auth-card");
+  card.append(el("h2", null, "Нужен ключ доступа"));
+  card.append(el("p", "muted",
+    "Дашборд открыт наружу, поэтому требует ключ. Его задал владелец при запуске сервера."));
+  const input = el("input");
+  input.type = "password";
+  input.placeholder = "ключ доступа";
+  input.autocomplete = "current-password";
+  const submit = el("button", "primary", "Войти");
+  submit.type = "submit";
+  const error = el("div", "rule-test bad");
+  card.append(input, submit, error);
+    card.onsubmit = async (event) => {
+    event.preventDefault();
+    const response = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: input.value }),
+    });
+    if (response.ok) {
+      gate.remove();
+      await loadState();
+      loadRules().catch(() => {});
+    } else {
+      error.textContent = "Неверный ключ";
+      input.select();
+    }
+  };
+  gate.append(card);
+  document.body.append(gate);
+  input.focus();
 }
 
 function render() {
