@@ -346,6 +346,10 @@ const propValue = (device, instance) => {
 
 async function loadRules() {
   const response = await fetch("/api/rules");
+  if (response.status === 401) {
+    showAuthGate();
+    return;
+  }
   if (!response.ok) throw new Error("не удалось загрузить правила");
   const data = await response.json();
   localRules = data.rules || [];
@@ -452,6 +456,13 @@ function render() {
   document.getElementById("household").textContent = state.household;
   document.getElementById("summary").textContent =
     `${state.devices.length} устройств · ${online} онлайн · ${state.rooms.length} комнат · ${state.scenarios.length} сценариев`;
+  const workspaceSummary = document.getElementById("workspace-summary");
+  if (workspaceSummary) {
+    const enabledRules = localRules.filter((rule) => rule.enabled).length;
+    workspaceSummary.textContent =
+      `${state.devices.length} устройств · ${online} онлайн · ` +
+      `${enabledRules} правил включено`;
+  }
   renderScenarios();
   renderScripts();
   renderRooms();
@@ -891,6 +902,33 @@ document.getElementById("curl-toggle").addEventListener("click", () => {
   document.getElementById("curl-toggle").setAttribute("aria-expanded", String(!collapsed));
 });
 
+const WORKSPACE_KEY = "dash_workspace_collapsed";
+
+function setWorkspaceCollapsed(collapsed, persist = true) {
+  const workspace = document.getElementById("workspace");
+  const toggle = document.getElementById("workspace-toggle");
+  workspace.classList.toggle("collapsed", collapsed);
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  if (persist) {
+    try {
+      localStorage.setItem(WORKSPACE_KEY, collapsed ? "1" : "0");
+    } catch (error) {
+      /* private mode: state just won't persist */
+    }
+  }
+}
+
+document.getElementById("workspace-toggle").addEventListener("click", () => {
+  const workspace = document.getElementById("workspace");
+  setWorkspaceCollapsed(!workspace.classList.contains("collapsed"));
+});
+
+try {
+  setWorkspaceCollapsed(localStorage.getItem(WORKSPACE_KEY) === "1", false);
+} catch (error) {
+  /* ignore unavailable storage */
+}
+
 const USEFUL_PROPERTIES = new Set([
   "temperature", "humidity", "battery_level", "pressure", "illumination",
   "co2_level", "pm1_density", "pm2.5_density", "pm10_density", "tvoc",
@@ -1237,6 +1275,8 @@ loadState().catch((error) => {
   document.body.classList.remove("loading");
   toast(error.message, true);
 });
-loadRules().catch((error) => toast(error.message, true));
+loadRules().catch((error) => {
+  if (!document.getElementById("auth-gate")) toast(error.message, true);
+});
 setInterval(() => loadState({ silent: true }).catch(() => {}), 60000);
 setInterval(() => loadRules().catch(() => {}), 30000);

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -25,7 +25,17 @@
 
   <section class="scenarios" id="scenarios" aria-label="Сценарии"></section>
 
-  <section class="scripts-panel" aria-label="Мои правила">
+  <div class="workspace" id="workspace">
+    <div class="workspace-head">
+      <button type="button" class="workspace-toggle" id="workspace-toggle" aria-expanded="true"
+              aria-controls="workspace-body">
+        <span class="chevron">▾</span>
+        <span>Устройства и скрипты</span>
+      </button>
+      <span class="muted" id="workspace-summary"></span>
+    </div>
+    <div class="workspace-body" id="workspace-body">
+<section class="scripts-panel" aria-label="Мои правила">
     <div class="panel-head">
       <h2 class="room-title">Мои правила</h2>
       <span class="muted" id="rules-count"></span>
@@ -42,7 +52,13 @@
     <div class="scripts" id="scripts"></div>
   </section>
 
-  <dialog class="scenario-dialog" id="rule-dialog">
+      <main id="rooms" class="rooms">
+    <div class="skeleton-grid" id="skeleton" aria-hidden="true"></div>
+  </main>
+    </div>
+  </div>
+
+<dialog class="scenario-dialog" id="rule-dialog">
     <form method="dialog" class="dialog-head">
       <div>
         <h3 id="rule-title">Правило</h3>
@@ -183,11 +199,6 @@
       <span class="muted" id="dialog-hint"></span>
     </div>
   </dialog>
-
-  <main id="rooms" class="rooms">
-    <div class="skeleton-grid" id="skeleton" aria-hidden="true"></div>
-  </main>
-
   <section class="console" aria-label="Строка команд">
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <div class="console-log" id="log"></div>
@@ -207,7 +218,7 @@
     <form class="console-form" id="command-form" autocomplete="off">
       <span class="prompt">›</span>
       <input id="command" name="command" type="text" spellcheck="false"
-             placeholder="команда: включи свет в спальне">
+             placeholder="команда Алисе…">
       <button type="submit" class="primary">Выполнить</button>
     </form>
     <div class="hints" id="hints"></div>
