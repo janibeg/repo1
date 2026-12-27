@@ -30,6 +30,7 @@ ONLINE_TTL = 60.0
 
 ONLINE_CACHE: dict[str, tuple[float, str]] = {}
 ENGINE: "rules.Engine | None" = None
+ACCESS_KEY = os.environ.get("DASHBOARD_KEY", "").strip()
 
 
 def build_state(client: api.Client) -> dict:
@@ -158,31 +159,93 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _auth(self, body: dict) -> None:
+        supplied = str(body.get("key") or "")
+        if ACCESS_KEY and supplied != ACCESS_KEY:
+            return self._send(403, {"error": "неверный ключ"})
+        payload = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header(
+            "Set-Cookie",
+            f"dash_key={urllib.parse.quote(supplied)}; Path=/; "
+            "HttpOnly; Secure; SameSite=Lax; Max-Age=31536000")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _authorized(self) -> bool:
+        """Require the access key for API calls when one is configured."""
+        if not ACCESS_KEY:
+            return True
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        supplied = (self.headers.get("X-Access-Key")
+                    or (query.get("key") or [""])[0]
+                    or self._cookie_key())
+        if supplied == ACCESS_KEY:
+            return True
+        self._send(401, {"error": "нужен ключ доступа", "auth": True})
+        return False
+
+    def _cookie_key(self) -> str:
+        raw = self.headers.get("Cookie") or ""
+        for part in raw.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == "dash_key":
+                return urllib.parse.unquote(value)
+        return ""
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
+            if path == "/api/health":
+                return self._send(200, {"ok": True, "auth": bool(ACCESS_KEY)})
+            if path == "/api/auth":
+                return self._auth(self._json_body())
             if path in {"/", "/index.html"}:
                 return self._static("index.html", "text/html; charset=utf-8")
             if path.startswith("/static/"):
                 return self._static(path[len("/static/"):])
+            if not self._authorized():
+                return None
             if path == "/api/state":
                 return self._send(200, build_state(self.client))
             if path == "/api/rules":
                 return self._send(200, self._rules_payload())
-            if path == "/api/health":
-                return self._send(200, {"ok": True})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             return self._send(404, {"error": "not found"})
         except api.ApiError as error:
-            return self._send(502, {"error": str(error)})
+            return self._send(self._error_code(error), self._error_body(error))
+
+    def _error_code(self, error: "api.ApiError") -> int:
+        # Cloudflare (and most proxies) replace origin 5xx pages with their own,
+        # which hides the real message, so client-side API errors stay 4xx.
+        if error.status and 400 <= error.status < 500:
+            return error.status
+        if error.status is None:
+            return 400
+        return 502
+
+    def _error_body(self, error: "api.ApiError") -> dict:
+        body = {"error": str(error)}
+        if error.status:
+            body["api_status"] = error.status
+        if error.request_id:
+            body["request_id"] = error.request_id
+        return body
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
             body = self._json_body()
+            if path == "/api/auth":
+                return self._auth(body)
+            if not self._authorized():
+                return None
             if path == "/api/device":
                 return self._device(body)
             if path == "/api/group":
@@ -201,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._run_rule(body)
             return self._send(404, {"error": "not found"})
         except api.ApiError as error:
-            return self._send(400 if error.status is None else 502, {"error": str(error)})
+            return self._send(self._error_code(error), self._error_body(error))
 
     def _rules_payload(self) -> dict:
         with rules.LOCK:
@@ -364,7 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("DASHBOARD_PORT", DEFAULT_PORT)))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--token", help="OAuth-токен (иначе YANDEX_IOT_TOKEN или .yandex_token)")
+    parser.add_argument("--key", help="ключ доступа к дашборду (иначе DASHBOARD_KEY)")
     args = parser.parse_args(argv)
+
+    global ACCESS_KEY
+    ACCESS_KEY = (args.key or os.environ.get("DASHBOARD_KEY", "")).strip()
 
     Handler.client = api.Client(api.read_token(args.token))
     global ENGINE

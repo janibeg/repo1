@@ -77,7 +77,13 @@ const INSTANCE_TITLES = {
   humidity: "Влажность",
 };
 
-const COLOR_SCENES = ["candle", "night", "movie", "party", "reading", "rest", "romance", "ocean", "neon", "alice"];
+const SCENE_TITLES = {
+  candle: "Свеча", night: "Ночь", movie: "Кино", party: "Вечеринка",
+  reading: "Чтение", rest: "Отдых", romance: "Романтика", ocean: "Океан",
+  neon: "Неон", alice: "Алиса", lava_lamp: "Лава лампа", inactive: "Неактивный",
+  alarm: "Тревога", dinner: "Ужин", fantasy: "Фантазия", garland: "Гирлянда",
+  jungle: "Джунгли", siren: "Сирена",
+};
 
 const DAYS = {
   monday: "Пн", tuesday: "Вт", wednesday: "Ср", thursday: "Чт",
@@ -340,6 +346,10 @@ const propValue = (device, instance) => {
 
 async function loadRules() {
   const response = await fetch("/api/rules");
+  if (response.status === 401) {
+    showAuthGate();
+    return;
+  }
   if (!response.ok) throw new Error("не удалось загрузить правила");
   const data = await response.json();
   localRules = data.rules || [];
@@ -391,11 +401,54 @@ function renderRules() {
 async function loadState({ silent = false } = {}) {
   if (!silent) document.getElementById("summary").textContent = "загрузка…";
   const response = await fetch("/api/state");
+  if (response.status === 401) {
+    document.body.classList.remove("loading");
+    showAuthGate();
+    return;
+  }
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "не удалось получить состояние");
   state = await response.json();
   document.body.classList.remove("loading");
+  document.getElementById("auth-gate")?.remove();
   render();
   if (localRules.length) renderRules();
+}
+
+function showAuthGate() {
+  if (document.getElementById("auth-gate")) return;
+  const gate = el("div", "auth-gate");
+  gate.id = "auth-gate";
+  const card = el("form", "auth-card");
+  card.append(el("h2", null, "Нужен ключ доступа"));
+  card.append(el("p", "muted",
+    "Дашборд открыт наружу, поэтому требует ключ. Его задал владелец при запуске сервера."));
+  const input = el("input");
+  input.type = "password";
+  input.placeholder = "ключ доступа";
+  input.autocomplete = "current-password";
+  const submit = el("button", "primary", "Войти");
+  submit.type = "submit";
+  const error = el("div", "rule-test bad");
+  card.append(input, submit, error);
+    card.onsubmit = async (event) => {
+    event.preventDefault();
+    const response = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: input.value }),
+    });
+    if (response.ok) {
+      gate.remove();
+      await loadState();
+      loadRules().catch(() => {});
+    } else {
+      error.textContent = "Неверный ключ";
+      input.select();
+    }
+  };
+  gate.append(card);
+  document.body.append(gate);
+  input.focus();
 }
 
 function render() {
@@ -403,6 +456,13 @@ function render() {
   document.getElementById("household").textContent = state.household;
   document.getElementById("summary").textContent =
     `${state.devices.length} устройств · ${online} онлайн · ${state.rooms.length} комнат · ${state.scenarios.length} сценариев`;
+  const workspaceSummary = document.getElementById("workspace-summary");
+  if (workspaceSummary) {
+    const enabledRules = localRules.filter((rule) => rule.enabled).length;
+    workspaceSummary.textContent =
+      `${state.devices.length} устройств · ${online} онлайн · ` +
+      `${enabledRules} правил включено`;
+  }
   renderScenarios();
   renderScripts();
   renderRooms();
@@ -638,9 +698,13 @@ function renderColor(device, cap) {
     const label = el("div", "control-label");
     label.append(el("span", null, "Сцены"));
     const row = el("div", "segmented");
-    COLOR_SCENES.forEach((scene) => {
-      const button = el("button", "seg", scene);
-      button.onclick = () => sendActions(device, [{ instance: "scene", value: scene }]);
+    const scenes = (params.color_scene.scenes || []).filter((scene) => scene && scene.id);
+    const current = stateOf(cap).value;
+    scenes.forEach((scene) => {
+      const button = el("button", "seg" + (scene.id === current ? " active" : ""),
+        scene.name || SCENE_TITLES[scene.id] || scene.id);
+      button.title = scene.id;
+      button.onclick = () => sendActions(device, [{ instance: "scene", value: scene.id }]);
       row.append(button);
     });
     wrap.append(label, row);
@@ -831,6 +895,39 @@ async function runCommand(text) {
 document.getElementById("curl-close").addEventListener("click", () => {
   document.getElementById("curl-panel").hidden = true;
 });
+
+document.getElementById("curl-toggle").addEventListener("click", () => {
+  const panel = document.getElementById("curl-panel");
+  const collapsed = panel.classList.toggle("collapsed");
+  document.getElementById("curl-toggle").setAttribute("aria-expanded", String(!collapsed));
+});
+
+const WORKSPACE_KEY = "dash_workspace_collapsed";
+
+function setWorkspaceCollapsed(collapsed, persist = true) {
+  const workspace = document.getElementById("workspace");
+  const toggle = document.getElementById("workspace-toggle");
+  workspace.classList.toggle("collapsed", collapsed);
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  if (persist) {
+    try {
+      localStorage.setItem(WORKSPACE_KEY, collapsed ? "1" : "0");
+    } catch (error) {
+      /* private mode: state just won't persist */
+    }
+  }
+}
+
+document.getElementById("workspace-toggle").addEventListener("click", () => {
+  const workspace = document.getElementById("workspace");
+  setWorkspaceCollapsed(!workspace.classList.contains("collapsed"));
+});
+
+try {
+  setWorkspaceCollapsed(localStorage.getItem(WORKSPACE_KEY) === "1", false);
+} catch (error) {
+  /* ignore unavailable storage */
+}
 
 const USEFUL_PROPERTIES = new Set([
   "temperature", "humidity", "battery_level", "pressure", "illumination",
@@ -1178,6 +1275,8 @@ loadState().catch((error) => {
   document.body.classList.remove("loading");
   toast(error.message, true);
 });
-loadRules().catch((error) => toast(error.message, true));
+loadRules().catch((error) => {
+  if (!document.getElementById("auth-gate")) toast(error.message, true);
+});
 setInterval(() => loadState({ silent: true }).catch(() => {}), 60000);
 setInterval(() => loadRules().catch(() => {}), 30000);
